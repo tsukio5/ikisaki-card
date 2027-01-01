@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="行き先カード">
+<title>行き先カード</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root { --ink:#16181d; --sub:#5d636e; --line:#dcdfe4; --bg:#f1f2f4; --taxi:#ffc61a; --danger:#b3261e; color-scheme:light; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); -webkit-text-size-adjust:100%; }
+body, button, input, select, textarea { font-family:-apple-system, "Hiragino Sans", "Yu Gothic UI", "Apple SD Gothic Neo", "PingFang TC", Thonburi, sans-serif; }
+button, input, select, textarea { font-size:16px; color:inherit; }
+button { cursor:pointer; touch-action:manipulation; }
+:focus-visible { outline:3px solid #1b66d1; outline-offset:2px; }
+[hidden] { display:none !important; }
+
+.page { max-width:640px; margin:0 auto; padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 100px); }
+.head { display:flex; align-items:center; gap:8px; min-height:44px; margin-bottom:12px; }
+.head h1 { font-size:24px; margin:0; flex:1; }
+.btn { min-height:48px; padding:0 18px; border-radius:12px; border:1px solid var(--line); background:#fff; font-weight:600; }
+.btn.main { background:var(--taxi); border-color:var(--taxi); }
+.btn.wide { width:100%; }
+.btn.danger { color:var(--danger); }
+.btn:disabled { opacity:.5; }
+.textbtn { min-height:44px; padding:0 8px; border:0; background:none; font-weight:600; }
+
+.cards { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+.card { display:flex; background:#fff; border-radius:14px; overflow:hidden; }
+.card .open { flex:1; min-width:0; text-align:left; border:0; background:none; padding:14px 0 14px 16px; }
+.card .region { font-size:13px; color:var(--sub); }
+.card .local { display:block; font-size:21px; font-weight:700; line-height:1.35; margin:2px 0; overflow-wrap:anywhere; }
+.card .own { display:block; font-size:15px; color:var(--sub); }
+.card .edit { border:0; background:none; min-width:64px; color:var(--sub); font-weight:600; }
+.addbar { position:fixed; left:0; right:0; bottom:0; padding:12px 16px calc(env(safe-area-inset-bottom) + 12px); background:var(--bg); }
+.addbar .btn { display:block; max-width:608px; margin:0 auto; }
+.empty { padding:40px 8px; text-align:center; color:var(--sub); line-height:1.7; }
+
+.searchrow { display:flex; gap:8px; }
+.searchrow input { flex:1; }
+input, select, textarea { width:100%; min-width:0; min-height:48px; padding:10px 12px; border:1px solid #b9bec7; border-radius:10px; background:#fff; }
+textarea { min-height:84px; line-height:1.5; resize:vertical; }
+.chips { display:flex; gap:8px; overflow-x:auto; margin:12px -16px; padding:2px 16px; scrollbar-width:none; }
+.chip { flex:none; min-height:44px; padding:0 14px; border-radius:22px; border:1px solid var(--line); background:#fff; }
+.chip[aria-pressed=true] { background:var(--ink); color:#fff; border-color:var(--ink); }
+.msg { margin:14px 0; line-height:1.65; font-size:15px; color:var(--sub); }
+.msg.warn { color:var(--ink); background:#fff3cc; border-radius:10px; padding:10px 12px; }
+.results { list-style:none; padding:0; margin:12px 0; display:grid; gap:8px; }
+.results button { width:100%; text-align:left; background:#fff; border:0; border-radius:12px; padding:12px 14px; line-height:1.45; }
+.results b { display:block; font-size:17px; }
+.results span { font-size:14px; color:var(--sub); }
+.credit { font-size:12px; color:var(--sub); }
+.field { display:block; margin:0 0 16px; }
+.field > span { display:block; font-size:14px; font-weight:600; margin-bottom:6px; }
+.field small { display:block; margin-top:5px; color:var(--sub); font-size:13px; line-height:1.5; }
+.actions { display:grid; gap:10px; margin-top:24px; }
+
+/* 運転手に見せる画面 */
+.show { position:fixed; inset:0; background:#fff; color:#000; display:flex; flex-direction:column; padding-top:env(safe-area-inset-top); }
+.sheet { flex:1; min-height:0; overflow-y:auto; padding:18px calc(env(safe-area-inset-right) + 20px) 14px calc(env(safe-area-inset-left) + 20px); display:flex; flex-direction:column; gap:18px; }
+.ask { align-self:flex-start; margin:0; background:var(--taxi); font-size:24px; font-weight:700; line-height:1.35; padding:8px 14px; border-radius:8px; }
+.place { margin:0; font-size:var(--name); font-weight:800; line-height:1.22; }
+.place:lang(th), .addr:lang(th) { line-height:1.45; }
+:lang(ko) { word-break:keep-all; }
+.addr { margin:0; font-size:var(--addr); font-weight:600; line-height:1.4; white-space:pre-line; }
+.extra { margin:0; font-size:22px; font-weight:600; line-height:1.4; white-space:pre-line; }
+.label { display:block; font-size:15px; font-weight:600; color:#4a4a4a; }
+.loose * { overflow-wrap:anywhere; }
+.info { display:grid; gap:14px; }
+.ownbar { display:flex; align-items:center; gap:8px; padding:8px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 16px); border-top:1px solid var(--line); background:#fff; }
+.ownbar p { flex:1; min-width:0; margin:0; font-size:14px; line-height:1.4; color:var(--sub); }
+.ownbar .btn { min-height:44px; padding:0 14px; font-size:15px; }
+.map { flex:1; min-height:0; position:relative; overflow:hidden; background:#e8e8e8; }
+.map img { position:absolute; width:385px; height:385px; }
+.pin { position:absolute; left:50%; top:50%; width:34px; height:34px; margin:-41px 0 0 -17px; background:#d11; border:4px solid #fff; border-radius:50% 50% 50% 0; transform:rotate(-45deg); box-shadow:0 0 0 2px #0006; }
+.zoom { position:absolute; right:12px; top:12px; display:grid; gap:8px; }
+.zoom .btn { width:48px; padding:0; font-size:22px; }
+.map .credit { position:absolute; right:0; bottom:0; margin:0; padding:2px 6px; background:#ffffffd9; }
+@media (orientation:landscape) and (max-height:520px) {
+  .sheet { padding-top:12px; gap:10px; }
+  .ask { font-size:20px; padding:5px 12px; }
+  .body { display:grid; grid-template-columns:1.15fr 1fr; gap:24px; align-items:start; }
+  .extra { font-size:19px; }
+  .info { gap:8px; }
+}
+@media (orientation:portrait), (min-height:521px) { .body { display:grid; gap:18px; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+
+/* ---------- 地域ごとの設定 ---------- */
+const REGIONS = {
+  jp: { label:'日本', lang:'ja', cc:['jp'], script:/[\u3040-\u30ff\u3400-\u9fff]/,
+        ask:'この場所までお願いします。', addr:'住所', tel:'電話', note:'メモ' },
+  kr: { label:'韓国', lang:'ko', cc:['kr'], script:/[\uac00-\ud7af]/,
+        ask:'이곳으로 가 주세요.', addr:'주소', tel:'전화', note:'메모' },
+  tw: { label:'台湾', lang:'zh-TW', cc:['tw'], script:/[\u3400-\u9fff]/,
+        ask:'請載我到這裡，謝謝。', addr:'地址', tel:'電話', note:'備註' },
+  th: { label:'タイ', lang:'th', cc:['th'], script:/[\u0e00-\u0e7f]/,
+        ask:'กรุณาไปส่งที่นี่', addr:'ที่อยู่', tel:'โทร', note:'หมายเหตุ' },
+  en: { label:'英語圏', lang:'en', cc:['us','gb','au','ca','nz','ie'], script:null,
+        ask:'Please take me here.', addr:'Address', tel:'Phone', note:'Note' },
+  other: { label:'その他', lang:'', cc:[], script:null,
+        ask:'Please take me here.', addr:'Address', tel:'Phone', note:'Note' }
+};
+const regionOf = cc => Object.keys(REGIONS).find(k => REGIONS[k].cc.includes(cc)) || 'other';
+
+/* ---------- 保存 ---------- */
+const KEY = 'ikisaki.cards.v1';
+const SAMPLES = [
+  { region:'jp', name:'帝国ホテル 東京', own:'', address:'〒100-8558\n東京都千代田区内幸町1丁目1-1', tel:'03 3504 1111', note:'', lat:35.6718986, lon:139.7589849 },
+  { region:'kr', name:'롯데호텔서울', own:'ロッテホテル ソウル', address:'서울특별시 중구 을지로 30', tel:'02 771 1000', note:'', lat:37.5652278, lon:126.9806285 },
+  { region:'tw', name:'圓山大飯店', own:'円山大飯店（グランドホテル台北）', address:'臺北市中山區中山北路四段1巷1號', tel:'02 2886 8888', note:'', lat:25.0787653, lon:121.5262059 },
+  { region:'th', name:'โรงแรมแมนดาริน โอเรียนเต็ล', own:'マンダリン オリエンタル バンコク', address:'48 แขวงบางรัก เขตบางรัก กรุงเทพมหานคร 10500', tel:'02 659 9000', note:'', lat:13.7238854, lon:100.5141549 },
+  { region:'en', name:'British Museum', own:'大英博物館（ロンドン）', address:'Great Russell Street, London WC1B 3DG', tel:'020 7323 8299', note:'', lat:51.5193118, lon:-0.1267051 }
+]
+;
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) { console.error(e); }
+  return SAMPLES.map((s, i) => ({ ...s, id:'sample' + i, sample:true, uses:0, used:0 }));
+}
+let cards = load();
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(cards)); return true; }
+  catch (e) { alert('保存できませんでした。iPhoneの空き容量を確認してください。'); return false; }
+}
+
+/* ---------- 小道具 ---------- */
+const app = document.getElementById('app');
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'value') el.value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat().filter(x => x != null && x !== false));
+  return el;
+}
+const go = path => { location.hash = path; };
+
+/* ---------- 画面1: カード一覧 ---------- */
+function listPage() {
+  const sorted = [...cards].sort((a, b) => b.uses - a.uses || b.used - a.used);
+  return h('main', { class:'page' },
+    h('div', { class:'head' }, h('h1', {}, '行き先カード')),
+    sorted.length
+      ? h('ul', { class:'cards' }, sorted.map(c => h('li', { class:'card' },
+          h('button', { class:'open', onclick:() => go('/show/' + c.id) },
+            h('span', { class:'region' }, REGIONS[c.region].label + (c.sample ? '（見本）' : '')),
+            h('span', { class:'local', lang:REGIONS[c.region].lang }, c.name),
+            c.own && h('span', { class:'own' }, c.own)),
+          h('button', { class:'edit', 'aria-label':(c.own || c.name) + 'を編集', onclick:() => go('/edit/' + c.id) }, '編集'))))
+      : h('p', { class:'empty' }, 'カードがまだありません。行き先を追加すると、電波がない場所でも表示できます。'),
+    h('div', { class:'addbar' }, h('button', { class:'btn main wide', onclick:() => go('/new') }, '行き先を追加')));
+}
+
+/* ---------- 画面2: 運転手に見せる ---------- */
+let wakeLock = null;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && location.hash.startsWith('#/show/')) wakeLock = await navigator.wakeLock.request('screen'); }
+  catch (e) { /* 低電力モードなどでは使えない */ }
+}
+function releaseAwake() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
+
+function fitSheet() {
+  const sheet = document.querySelector('.sheet');
+  if (!sheet || sheet.hidden) return;
+  const set = s => {
+    sheet.style.setProperty('--name', Math.max(32, 84 * s) + 'px');
+    sheet.style.setProperty('--addr', Math.max(22, 38 * s) + 'px');
+  };
+  const fits = () => sheet.scrollHeight <= sheet.clientHeight &&
+    [...sheet.querySelectorAll('.place,.addr,.extra')].every(e => e.scrollWidth <= e.clientWidth);
+  sheet.classList.remove('loose');
+  let lo = 0.3, hi = 1;
+  set(hi);
+  if (!fits()) {
+    for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; set(mid); fits() ? lo = mid : hi = mid; }
+    set(lo);
+    if (!fits()) sheet.classList.add('loose');
+  }
+}
+
+// 地図画像を1.5倍に拡大して並べ、行き先を中央に置く
+function mapView(lat, lon) {
+  let z = 16;
+  const SIZE = 384, tiles = h('div', {});
+  const box = h('div', { class:'map' }, tiles,
+    h('div', { class:'pin', 'aria-hidden':'true' }),
+    h('div', { class:'zoom' },
+      h('button', { class:'btn', 'aria-label':'拡大', onclick:() => zoom(1) }, '＋'),
+      h('button', { class:'btn', 'aria-label':'縮小', onclick:() => zoom(-1) }, '−')),
+    h('p', { class:'credit' }, '© OpenStreetMap contributors'));
+  const zoom = d => { z = Math.min(18, Math.max(11, z + d)); box.draw(); };
+  box.draw = () => {
+    const n = 2 ** z, rad = lat * Math.PI / 180;
+    const x = (lon + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 * n;
+    const w = box.clientWidth / 2, t = box.clientHeight / 2, imgs = [];
+    for (let i = Math.floor(x - w / SIZE); i <= Math.floor(x + w / SIZE); i++)
+      for (let j = Math.floor(y - t / SIZE); j <= Math.floor(y + t / SIZE); j++)
+        imgs.push(h('img', { alt:'', src:`https://tile.openstreetmap.org/${z}/${(i + n) % n}/${j}.png`,
+          style:`left:${Math.round(w + (i - x) * SIZE)}px;top:${Math.round(t + (j - y) * SIZE)}px` }));
+    tiles.replaceChildren(...imgs);
+  };
+  return box;
+}
+
+function showPage(id) {
+  const c = cards.find(x => x.id === id);
+  if (!c) return listPage();
+  const r = REGIONS[c.region];
+  const line = (label, text, cls) => text && h('p', { class:cls }, h('span', { class:'label' }, label), text);
+  const sheet = h('div', { class:'sheet', lang:r.lang },
+    h('p', { class:'ask', lang:r.lang || 'en' }, r.ask),
+    h('div', { class:'body' },
+      h('h1', { class:'place' }, c.name),
+      h('div', { class:'info' },
+        line(r.addr, c.address, 'addr'), line(r.tel, c.tel, 'extra'), line(r.note, c.note, 'extra'))));
+  let map = null;
+  const mapBtn = c.lat != null && h('button', { class:'btn', onclick:() => {
+    if (map) { map.remove(); map = null; sheet.hidden = false; mapBtn.textContent = '地図'; fitSheet(); return; }
+    if (!navigator.onLine) { alert('地図の表示には通信が必要です。'); return; }
+    map = mapView(c.lat, c.lon);
+    sheet.hidden = true; sheet.after(map); map.draw(); mapBtn.textContent = '文字';
+  } }, '地図');
+  return h('main', { class:'show' }, sheet,
+    h('div', { class:'ownbar', lang:'ja' }, h('p', {}, c.own || c.name), mapBtn,
+      h('button', { class:'btn', onclick:() => go('/') }, '閉じる')));
+}
+
+/* ---------- 画面3: 登録 ---------- */
+const API = 'https://nominatim.openstreetmap.org/';
+let lastCall = 0;
+async function osm(path, params) {
+  // 利用規約: 1秒に1回まで
+  const wait = lastCall + 1100 - Date.now();
+  lastCall = Date.now() + Math.max(0, wait);
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const res = await fetch(API + path + '?' + new URLSearchParams({ format:'jsonv2', namedetails:1, addressdetails:1, extratags:1, ...params }), { signal:ctl.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally { clearTimeout(t); }
+}
+
+function localTel(tel, cc) {
+  if (!tel) return '';
+  tel = tel.split(';')[0].trim();
+  if (cc === 'us' || cc === 'ca') return tel.replace(/^\+1[\s-]*/, '');
+  const d = { jp:81, kr:82, tw:886, th:66, gb:44, au:61, nz:64, ie:353 }[cc];
+  if (!d) return tel;
+  const m = tel.match(new RegExp('^\\+' + d + '[\\s-]*(?:\\(0\\))?[\\s-]*(.+)$'));
+  return m ? '0' + m[1].replace(/^0/, '') : tel;
+}
+
+// 地図の元データに登録された住所。検索サービスの住所は、最寄りの道路からの推定を含むことがある
+async function rawTags(p) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const res = await fetch('https://overpass-api.de/api/interpreter?' + new URLSearchParams({ data:`[out:json][timeout:8];${p.osm_type}(${p.osm_id});out tags;` }), { signal:ctl.signal });
+    return res.ok ? (await res.json()).elements[0]?.tags || {} : {};
+  } catch (e) { console.warn(e); return {}; }
+  finally { clearTimeout(t); }
+}
+
+function localAddress(p, region, tags) {
+  const a = { ...p.address }, r = REGIONS[region];
+  const full = tags['addr:full'];
+  if (full && (!r.script || r.script.test(full))) return full;
+  const street = tags['addr:street'];
+  if (street && (!r.script || r.script.test(street))) a.road = street;
+  if (tags['addr:housenumber']) a.house_number = tags['addr:housenumber'];
+  if (region === 'jp') {
+    if (tags['addr:quarter']) a.quarter = tags['addr:quarter'];
+    a.neighbourhood = tags['addr:neighbourhood'] || a.neighbourhood || a.administrative;
+    if (a.quarter && /^[0-9０-９一二三四五六七八九十]+丁目$/.test(a.neighbourhood || '')) a.neighbourhood = a.quarter + a.neighbourhood;
+    if (tags['addr:block_number']) a.house_number = [tags['addr:block_number'], tags['addr:housenumber']].filter(Boolean).join('-');
+  }
+  const city = a.city || a.town || a.village || a.municipality || '';
+  const join = (arr, sep) => arr.filter((x, i) => x && arr.indexOf(x) === i).join(sep);
+  const no = a.house_number || '';
+  const line = no && a.road ? no + ' ' + a.road : (a.road || no);
+  if (region === 'jp') {
+    const pref = a.state || a.province || (a['ISO3166-2-lvl4'] === 'JP-13' ? '東京都' : '');
+    const near = a.neighbourhood || '', q = a.quarter || '';
+    const area = join([pref, a.county, city, a.city_district || a.suburb, near.startsWith(q) ? '' : q, near], '');
+    return (a.postcode ? '〒' + a.postcode + '\n' : '') + area + no;
+  }
+  if (region === 'kr') return join([a.state || a.province, city, a.borough || a.county, a.road ? '' : a.quarter, a.road, no], ' ');
+  if (region === 'tw') return join([a.county, city, a.suburb || a.city_district, a.road], '') + (no ? no.replace(/號$/, '') + '號' : '');
+  if (region === 'th') return join([line, a.quarter || a.administrative || a.subdistrict, a.suburb || a.city_district || a.county, city, a.state || a.province, a.postcode], ' ');
+  if (region === 'en') {
+    const c = city === 'Greater London' ? 'London' : city;
+    if (a.country_code === 'gb') return join([line, join([c, a.postcode], ' ')], ', ');
+    return join([line, c, join([a.state, a.postcode], ' ')], ', ');
+  }
+  return (p.display_name || '').split(', ').slice(1, -1).join(', ');
+}
+
+function localName(p, region) {
+  const n = p.namedetails || {}, r = REGIONS[region];
+  const named = region === 'tw' ? (n['name:zh-Hant'] || n['name:zh-TW'] || n['name:zh']) : n['name:' + r.lang];
+  if (n.name && (!r.script || r.script.test(n.name))) return n.name;
+  return named || n.name || p.name || '';
+}
+
+function toDraft(p, tags) {
+  const cc = (p.address || {}).country_code, region = regionOf(cc), n = p.namedetails || {}, x = p.extratags || {};
+  const name = localName(p, region), own = n['name:ja'] || n['name:en'] || '';
+  const sure = !!(tags['addr:full'] || (tags['addr:housenumber'] && (tags['addr:street'] || tags['addr:block_number'])));
+  const plain = s => s.replace(/\s/g, '');
+  return { region, name, address:localAddress(p, region, tags), sure, own:plain(own) === plain(name) ? '' : own,
+    tel:localTel(x.phone || x['contact:phone'], cc), note:'', lat:+p.lat, lon:+p.lon };
+}
+
+let draft = null, filter = '';
+function newPage() {
+  const q = h('input', { type:'search', placeholder:'例：ロッテホテル ソウル', 'aria-label':'行き先の名前', enterkeyhint:'search', autocomplete:'off' });
+  const btn = h('button', { class:'btn main', type:'submit' }, '検索');
+  const out = h('div', { 'aria-live':'polite' });
+  const say = (text, warn) => out.replaceChildren(h('p', { class:'msg' + (warn ? ' warn' : '') }, text));
+  const failed = e => say(navigator.onLine
+    ? '検索サービスに接続できませんでした。少し待ってからもう一度検索するか、手入力で追加してください。'
+    : '通信できません。検索には通信が必要です。手入力なら今すぐ追加できます。', true);
+  const hint = '見つからないときは、「ロッテホテル ソウル」のようにスペースで区切るか、英語名や現地語名で検索してください。';
+  say(hint);
+
+  async function pick(p, button) {
+    button.disabled = true;
+    try {
+      const cc = (p.address || {}).country_code, region = regionOf(cc);
+      const [[full], tags] = await Promise.all([osm('lookup', { osm_ids:p.osm_type[0].toUpperCase() + p.osm_id, 'accept-language':REGIONS[region].lang || 'en' }), rawTags(p)]);
+      draft = toDraft(full || p, tags);
+      go('/edit/new');
+    } catch (e) { console.error(e); failed(e); }
+  }
+  async function search(e) {
+    e.preventDefault();
+    const text = q.value.trim();
+    if (!text || btn.disabled) return;
+    q.blur(); btn.disabled = true; say('検索しています…');
+    try {
+      const params = { q:text, limit:40, 'accept-language':'ja,en' };
+      if (filter) params.countrycodes = REGIONS[filter].cc.join(',');
+      let list = await osm('search', params);
+      const places = list.filter(p => p.category !== 'highway' && !/entrance|platform|^stop/.test(p.type));
+      if (places.length) list = places;
+      const seen = new Set();
+      list = list.filter(p => { const k = p.name + (p.address?.road || '') + (p.address?.city || ''); return p.name && !seen.has(k) && seen.add(k); }).slice(0, 8);
+      if (!list.length) return say('見つかりませんでした。' + hint, true);
+      out.replaceChildren(
+        h('ul', { class:'results' }, list.map(p => h('li', {}, h('button', { type:'button', onclick:ev => pick(p, ev.currentTarget) },
+          h('b', {}, p.name), h('span', {}, p.display_name.split(', ').slice(1).join(', ')))))),
+        h('p', { class:'credit' }, '検索データ © OpenStreetMap contributors'));
+    } catch (err) { console.error(err); failed(err); }
+    finally { btn.disabled = false; }
+  }
+  const chips = h('div', { class:'chips', role:'group', 'aria-label':'国で絞り込む' },
+    [['', 'すべて'], ...Object.entries(REGIONS).filter(([k]) => k !== 'other').map(([k, r]) => [k, r.label])].map(([k, label]) =>
+      h('button', { class:'chip', type:'button', 'aria-pressed':String(filter === k), onclick:e => {
+        filter = k;
+        chips.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget)));
+      } }, label)));
+  return h('main', { class:'page' },
+    h('div', { class:'head' }, h('h1', {}, '行き先を追加'), h('button', { class:'textbtn', onclick:() => go('/') }, 'やめる')),
+    h('form', { class:'searchrow', onsubmit:search }, q, btn), chips, out,
+    h('button', { class:'btn wide', onclick:() => { draft = null; go('/edit/new'); } }, '検索せずに手入力する'));
+}
+
+function editPage(id) {
+  const isNew = id === 'new', saved = cards.find(x => x.id === id);
+  if (!isNew && !saved) return listPage();
+  const c = isNew ? (draft || { region:filter || 'jp', name:'', address:'', own:'', tel:'', note:'' }) : saved;
+  const region = h('select', {}, Object.entries(REGIONS).map(([k, r]) => h('option', { value:k }, r.label)));
+  region.value = c.region;
+  const name = h('textarea', { rows:2, required:true, value:c.name });
+  const address = h('textarea', { rows:3, value:c.address });
+  const own = h('input', { value:c.own, autocomplete:'off' });
+  const tel = h('input', { type:'tel', value:c.tel, autocomplete:'off' });
+  const note = h('textarea', { rows:2, value:c.note });
+  const ask = h('small', {}), warn = h('p', { class:'msg warn', role:'status' });
+  const check = () => {
+    const r = REGIONS[region.value];
+    ask.textContent = '表示する一文：' + r.ask;
+    [name, address, note].forEach(e => { e.lang = r.lang; });
+    warn.hidden = !name.value.trim() || !r.script || r.script.test(name.value);
+    warn.textContent = '名称に現地の文字が入っていません。ホテルの公式サイトなどから、現地語の名称を貼り付けると確実です。';
+  };
+  region.onchange = name.oninput = check;
+  check();
+  const field = (label, input, help) => h('label', { class:'field' }, h('span', {}, label), input, help && (typeof help === 'string' ? h('small', {}, help) : help));
+  const submit = e => {
+    e.preventDefault();
+    if (!name.value.trim()) { name.focus(); return; }
+    const data = { region:region.value, name:name.value.trim(), address:address.value.trim(), own:own.value.trim(), tel:tel.value.trim(), note:note.value.trim() };
+    const before = cards;
+    if (isNew) cards = [...cards, { ...data, lat:c.lat ?? null, lon:c.lon ?? null, id:Date.now().toString(36), uses:0, used:Date.now() }];
+    else cards = cards.map(x => x.id === id ? { ...x, ...data, sample:false } : x);
+    if (!save()) { cards = before; return; }
+    draft = null;
+    navigator.storage?.persist?.().catch(() => {});
+    go('/');
+  };
+  return h('main', { class:'page' },
+    h('div', { class:'head' }, h('h1', {}, isNew ? '内容を確認' : 'カードを編集'),
+      h('button', { class:'textbtn', onclick:() => go(isNew ? '/new' : '/') }, isNew ? '戻る' : 'やめる')),
+    h('form', { onsubmit:submit },
+      field('国', region, ask),
+      field('現地語の名称', name), warn,
+      field('現地語の住所', address, isNew && c.sure ? '地図データに登録されている住所です。予約確認書などの住所と見比べてください。' : null),
+      isNew && c.sure === false && h('p', { class:'msg warn' }, 'この住所は地図からの推定を含むため、誤っている可能性があります。公式サイトや予約確認書で確かめて直してください。'),
+      field('日本語名（自分用）', own),
+      field('電話番号', tel),
+      field('運転手へのメモ', note, '自動では翻訳されません。現地語で入力してください。'),
+      h('div', { class:'actions' },
+        h('button', { class:'btn main wide', type:'submit' }, '保存する'),
+        !isNew && h('button', { class:'btn danger wide', type:'button', onclick:() => {
+          if (!confirm('「' + (c.own || c.name) + '」を削除しますか？元に戻せません。')) return;
+          const before = cards; cards = cards.filter(x => x.id !== id);
+          if (!save()) { cards = before; return; }
+          go('/');
+        } }, 'このカードを削除'))));
+}
+
+/* ---------- 画面の切り替え ---------- */
+function render() {
+  releaseAwake();
+  const [, page, id] = location.hash.split('/');
+  if (page === 'show') {
+    const c = cards.find(x => x.id === id);
+    if (c) { c.uses++; c.used = Date.now(); save(); }
+  }
+  app.replaceChildren(page === 'show' ? showPage(id) : page === 'new' ? newPage() : page === 'edit' ? editPage(id) : listPage());
+  scrollTo(0, 0);
+  if (page === 'show') { fitSheet(); keepAwake(); }
+}
+addEventListener('hashchange', render);
+addEventListener('resize', () => { fitSheet(); document.querySelector('.map')?.draw(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+render();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.error(e));
+</script>
+</body>
+</html>
