@@ -17,6 +17,9 @@
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); -webkit-text-size-adjust:100%; }
 body, button, input, select, textarea { font-family:-apple-system, "Hiragino Sans", "Yu Gothic UI", "Apple SD Gothic Neo", "PingFang TC", Thonburi, sans-serif; }
+:lang(zh-CN) { font-family:-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+:lang(zh-TW) { font-family:-apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; }
+:lang(ko) { font-family:-apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
 button, input, select, textarea { font-size:16px; color:inherit; }
 button { cursor:pointer; touch-action:manipulation; }
 :focus-visible { outline:3px solid #1b66d1; outline-offset:2px; }
@@ -106,6 +109,8 @@ const REGIONS = {
         ask:'이곳으로 가 주세요.', addr:'주소', tel:'전화', note:'메모' },
   tw: { label:'台湾', lang:'zh-TW', cc:['tw'], script:/[\u3400-\u9fff]/,
         ask:'請載我到這裡，謝謝。', addr:'地址', tel:'電話', note:'備註' },
+  cn: { label:'中国', lang:'zh-CN', cc:['cn'], script:/[\u3400-\u9fff]/,
+        ask:'请送我到这里，谢谢。', addr:'地址', tel:'电话', note:'备注' },
   th: { label:'タイ', lang:'th', cc:['th'], script:/[\u0e00-\u0e7f]/,
         ask:'กรุณาไปส่งที่นี่', addr:'ที่อยู่', tel:'โทร', note:'หมายเหตุ' },
   en: { label:'英語圏', lang:'en', cc:['us','gb','au','ca','nz','ie'], script:null,
@@ -113,7 +118,9 @@ const REGIONS = {
   other: { label:'その他', lang:'', cc:[], script:null,
         ask:'Please take me here.', addr:'Address', tel:'Phone', note:'Note' }
 };
-const regionOf = cc => Object.keys(REGIONS).find(k => REGIONS[k].cc.includes(cc)) || 'other';
+// 香港とマカオは地図データ上「cn」だが、簡体字ではないため「その他」で扱う
+const regionOf = a => /^CN-(HK|MO)/.test(a?.['ISO3166-2-lvl3'] || a?.['ISO3166-2-lvl4'] || '') ? 'other'
+  : Object.keys(REGIONS).find(k => REGIONS[k].cc.includes(a?.country_code)) || 'other';
 
 /* ---------- 保存 ---------- */
 const KEY = 'ikisaki.cards.v1';
@@ -121,6 +128,7 @@ const SAMPLES = [
   { region:'jp', name:'帝国ホテル 東京', own:'', address:'〒100-8558\n東京都千代田区内幸町1丁目1-1', tel:'03 3504 1111', note:'', lat:35.6718986, lon:139.7589849 },
   { region:'kr', name:'롯데호텔서울', own:'ロッテホテル ソウル', address:'서울특별시 중구 을지로 30', tel:'02 771 1000', note:'', lat:37.5652278, lon:126.9806285 },
   { region:'tw', name:'圓山大飯店', own:'円山大飯店（グランドホテル台北）', address:'臺北市中山區中山北路四段1巷1號', tel:'02 2886 8888', note:'', lat:25.0787653, lon:121.5262059 },
+  { region:'cn', name:'北京饭店', own:'北京飯店', address:'北京市东城区东长安街33号', tel:'010 6513 7766', note:'', lat:39.9076665, lon:116.4043003 },
   { region:'th', name:'โรงแรมแมนดาริน โอเรียนเต็ล', own:'マンダリン オリエンタル バンコク', address:'48 แขวงบางรัก เขตบางรัก กรุงเทพมหานคร 10500', tel:'02 659 9000', note:'', lat:13.7238854, lon:100.5141549 },
   { region:'en', name:'British Museum', own:'大英博物館（ロンドン）', address:'Great Russell Street, London WC1B 3DG', tel:'020 7323 8299', note:'', lat:51.5193118, lon:-0.1267051 }
 ]
@@ -265,6 +273,10 @@ function localTel(tel, cc) {
   if (!tel) return '';
   tel = tel.split(';')[0].trim();
   if (cc === 'us' || cc === 'ca') return tel.replace(/^\+1[\s-]*/, '');
+  if (cc === 'cn') { // 400番と携帯電話は先頭に0を付けない
+    const n = tel.replace(/^(?:\+|00)86[\s-]*/, '');
+    return n === tel || /^(?:0|400|800|1[3-9])/.test(n) ? n : '0' + n;
+  }
   const d = { jp:81, kr:82, tw:886, th:66, gb:44, au:61, nz:64, ie:353 }[cc];
   if (!d) return tel;
   const m = tel.match(new RegExp('^\\+' + d + '[\\s-]*(?:\\(0\\))?[\\s-]*(.+)$'));
@@ -306,6 +318,12 @@ function localAddress(p, region, tags) {
   }
   if (region === 'kr') return join([a.state || a.province, city, a.borough || a.county, a.road ? '' : a.quarter, a.road, no], ' ');
   if (region === 'tw') return join([a.county, city, a.suburb || a.city_district, a.road], '') + (no ? no.replace(/號$/, '') + '號' : '');
+  if (region === 'cn') {
+    // 推定の通り名は裏通りを指すことが多いため、登録された通り名だけを使う
+    const top = { 'CN-BJ':'北京市', 'CN-SH':'上海市', 'CN-TJ':'天津市', 'CN-CQ':'重庆市' }[a['ISO3166-2-lvl4']] || a.state || a.province;
+    const area = [a.city, a.town, a.county, a.city_district, a.district, a.suburb].filter(x => /[市区县旗]$/.test(x || ''));
+    return join([top, ...area, tags['addr:street']], '') + (tags['addr:street'] && no ? no.replace(/号$/, '') + '号' : '');
+  }
   if (region === 'th') return join([line, a.quarter || a.administrative || a.subdistrict, a.suburb || a.city_district || a.county, city, a.state || a.province, a.postcode], ' ');
   if (region === 'en') {
     const c = city === 'Greater London' ? 'London' : city;
@@ -317,17 +335,19 @@ function localAddress(p, region, tags) {
 
 function localName(p, region) {
   const n = p.namedetails || {}, r = REGIONS[region];
-  const named = region === 'tw' ? (n['name:zh-Hant'] || n['name:zh-TW'] || n['name:zh']) : n['name:' + r.lang];
+  const named = region === 'tw' ? (n['name:zh-Hant'] || n['name:zh-TW'] || n['name:zh'])
+    : region === 'cn' ? (n['name:zh-Hans'] || n['name:zh-CN'] || n['name:zh']) : n['name:' + r.lang];
   if (n.name && (!r.script || r.script.test(n.name))) return n.name;
   return named || n.name || p.name || '';
 }
 
 function toDraft(p, tags) {
-  const cc = (p.address || {}).country_code, region = regionOf(cc), n = p.namedetails || {}, x = p.extratags || {};
+  const cc = (p.address || {}).country_code, region = regionOf(p.address), n = p.namedetails || {}, x = p.extratags || {};
   const name = localName(p, region), own = n['name:ja'] || n['name:en'] || '';
   const sure = !!(tags['addr:full'] || (tags['addr:housenumber'] && (tags['addr:street'] || tags['addr:block_number'])));
   const plain = s => s.replace(/\s/g, '');
-  return { region, name, address:localAddress(p, region, tags), sure, own:plain(own) === plain(name) ? '' : own,
+  const noStreet = region === 'cn' && !tags['addr:full'] && !tags['addr:street'];
+  return { region, name, address:localAddress(p, region, tags), sure, noStreet, own:plain(own) === plain(name) ? '' : own,
     tel:localTel(x.phone || x['contact:phone'], cc), note:'', lat:+p.lat, lon:+p.lon };
 }
 
@@ -346,7 +366,7 @@ function newPage() {
   async function pick(p, button) {
     button.disabled = true;
     try {
-      const cc = (p.address || {}).country_code, region = regionOf(cc);
+      const region = regionOf(p.address);
       const [[full], tags] = await Promise.all([osm('lookup', { osm_ids:p.osm_type[0].toUpperCase() + p.osm_id, 'accept-language':REGIONS[region].lang || 'en' }), rawTags(p)]);
       draft = toDraft(full || p, tags);
       go('/edit/new');
@@ -426,7 +446,9 @@ function editPage(id) {
       field('国', region, ask),
       field('現地語の名称', name), warn,
       field('現地語の住所', address, isNew && c.sure ? '地図データに登録されている住所です。予約確認書などの住所と見比べてください。' : null),
-      isNew && c.sure === false && h('p', { class:'msg warn' }, 'この住所は地図からの推定を含むため、誤っている可能性があります。公式サイトや予約確認書で確かめて直してください。'),
+      isNew && c.sure === false && h('p', { class:'msg warn' }, c.noStreet
+        ? '通りの名前と番地は地図データにありませんでした。公式サイトや予約確認書の中国語の住所を貼り付けてください。'
+        : 'この住所は地図からの推定を含むため、誤っている可能性があります。公式サイトや予約確認書で確かめて直してください。'),
       field('日本語名（自分用）', own),
       field('電話番号', tel),
       field('運転手へのメモ', note, '自動では翻訳されません。現地語で入力してください。'),
