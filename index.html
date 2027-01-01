@@ -103,40 +103,40 @@ textarea { min-height:84px; line-height:1.5; resize:vertical; }
 
 /* ---------- 地域ごとの設定 ---------- */
 const REGIONS = {
-  jp: { label:'日本', lang:'ja', cc:['jp'], script:/[\u3040-\u30ff\u3400-\u9fff]/,
+  jp: { label:'日本', flag:'🇯🇵', lang:'ja', cc:['jp'], script:/[\u3040-\u30ff\u3400-\u9fff]/,
         ask:'この場所までお願いします。', addr:'住所', tel:'電話', note:'メモ' },
-  kr: { label:'韓国', lang:'ko', cc:['kr'], script:/[\uac00-\ud7af]/,
+  kr: { label:'韓国', flag:'🇰🇷', lang:'ko', cc:['kr'], script:/[\uac00-\ud7af]/,
         ask:'이곳으로 가 주세요.', addr:'주소', tel:'전화', note:'메모' },
-  tw: { label:'台湾', lang:'zh-TW', cc:['tw'], script:/[\u3400-\u9fff]/,
+  tw: { label:'台湾', flag:'🇹🇼', lang:'zh-TW', cc:['tw'], script:/[\u3400-\u9fff]/,
         ask:'請載我到這裡，謝謝。', addr:'地址', tel:'電話', note:'備註' },
-  cn: { label:'中国', lang:'zh-CN', cc:['cn'], script:/[\u3400-\u9fff]/,
+  cn: { label:'中国', flag:'🇨🇳', lang:'zh-CN', cc:['cn'], script:/[\u3400-\u9fff]/,
         ask:'请送我到这里，谢谢。', addr:'地址', tel:'电话', note:'备注' },
-  th: { label:'タイ', lang:'th', cc:['th'], script:/[\u0e00-\u0e7f]/,
+  th: { label:'タイ', flag:'🇹🇭', lang:'th', cc:['th'], script:/[\u0e00-\u0e7f]/,
         ask:'กรุณาไปส่งที่นี่', addr:'ที่อยู่', tel:'โทร', note:'หมายเหตุ' },
-  en: { label:'英語圏', lang:'en', cc:['us','gb','au','ca','nz','ie'], script:null,
+  en: { label:'英語圏', flag:'🇺🇸🇬🇧', lang:'en', cc:['us','gb','au','ca','nz','ie'], script:null,
         ask:'Please take me here.', addr:'Address', tel:'Phone', note:'Note' },
-  other: { label:'その他', lang:'', cc:[], script:null,
+  other: { label:'その他', flag:'🌐', lang:'', cc:[], script:null,
         ask:'Please take me here.', addr:'Address', tel:'Phone', note:'Note' }
 };
 // 香港とマカオは地図データ上「cn」だが、簡体字ではないため「その他」で扱う
 const regionOf = a => /^CN-(HK|MO)/.test(a?.['ISO3166-2-lvl3'] || a?.['ISO3166-2-lvl4'] || '') ? 'other'
   : Object.keys(REGIONS).find(k => REGIONS[k].cc.includes(a?.country_code)) || 'other';
 
+const flagged = r => r.flag + ' ' + r.label;
+
 /* ---------- 保存 ---------- */
 const KEY = 'ikisaki.cards.v1';
 const SAMPLES = [
   { region:'jp', name:'帝国ホテル 東京', own:'', address:'〒100-8558\n東京都千代田区内幸町1丁目1-1', tel:'03 3504 1111', note:'', lat:35.6718986, lon:139.7589849 },
   { region:'kr', name:'롯데호텔서울', own:'ロッテホテル ソウル', address:'서울특별시 중구 을지로 30', tel:'02 771 1000', note:'', lat:37.5652278, lon:126.9806285 },
-  { region:'tw', name:'圓山大飯店', own:'円山大飯店（グランドホテル台北）', address:'臺北市中山區中山北路四段1巷1號', tel:'02 2886 8888', note:'', lat:25.0787653, lon:121.5262059 },
-  { region:'cn', name:'北京饭店', own:'北京飯店', address:'北京市东城区东长安街33号', tel:'010 6513 7766', note:'', lat:39.9076665, lon:116.4043003 },
-  { region:'th', name:'โรงแรมแมนดาริน โอเรียนเต็ล', own:'マンダリン オリエンタル バンコク', address:'48 แขวงบางรัก เขตบางรัก กรุงเทพมหานคร 10500', tel:'02 659 9000', note:'', lat:13.7238854, lon:100.5141549 },
   { region:'en', name:'British Museum', own:'大英博物館（ロンドン）', address:'Great Russell Street, London WC1B 3DG', tel:'020 7323 8299', note:'', lat:51.5193118, lon:-0.1267051 }
 ]
 ;
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw);
+    // 廃止した見本は取り除く。編集したカードは見本扱いではないので残る
+    if (raw) return JSON.parse(raw).filter(c => !c.sample || SAMPLES.some(s => s.region === c.region));
   } catch (e) { console.error(e); }
   return SAMPLES.map((s, i) => ({ ...s, id:'sample' + i, sample:true, uses:0, used:0 }));
 }
@@ -170,7 +170,7 @@ function listPage() {
     sorted.length
       ? h('ul', { class:'cards' }, sorted.map(c => h('li', { class:'card' },
           h('button', { class:'open', onclick:() => go('/show/' + c.id) },
-            h('span', { class:'region' }, REGIONS[c.region].label + (c.sample ? '（見本）' : '')),
+            h('span', { class:'region' }, flagged(REGIONS[c.region]) + (c.sample ? '（見本）' : '')),
             h('span', { class:'local', lang:REGIONS[c.region].lang }, c.name),
             c.own && h('span', { class:'own' }, c.own)),
           h('button', { class:'edit', 'aria-label':(c.own || c.name) + 'を編集', onclick:() => go('/edit/' + c.id) }, '編集'))))
@@ -394,7 +394,7 @@ function newPage() {
     finally { btn.disabled = false; }
   }
   const chips = h('div', { class:'chips', role:'group', 'aria-label':'国で絞り込む' },
-    [['', 'すべて'], ...Object.entries(REGIONS).filter(([k]) => k !== 'other').map(([k, r]) => [k, r.label])].map(([k, label]) =>
+    [['', 'すべて'], ...Object.entries(REGIONS).filter(([k]) => k !== 'other').map(([k, r]) => [k, flagged(r)])].map(([k, label]) =>
       h('button', { class:'chip', type:'button', 'aria-pressed':String(filter === k), onclick:e => {
         filter = k;
         chips.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget)));
@@ -409,7 +409,7 @@ function editPage(id) {
   const isNew = id === 'new', saved = cards.find(x => x.id === id);
   if (!isNew && !saved) return listPage();
   const c = isNew ? (draft || { region:filter || 'jp', name:'', address:'', own:'', tel:'', note:'' }) : saved;
-  const region = h('select', {}, Object.entries(REGIONS).map(([k, r]) => h('option', { value:k }, r.label)));
+  const region = h('select', {}, Object.entries(REGIONS).map(([k, r]) => h('option', { value:k }, flagged(r))));
   region.value = c.region;
   const name = h('textarea', { rows:2, required:true, value:c.name });
   const address = h('textarea', { rows:3, value:c.address });
